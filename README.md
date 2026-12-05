@@ -6,6 +6,25 @@
 
 ---
 
+## 目录导航
+
+- [目录结构（两大核心目录）](#目录结构两大核心目录)
+- [从零开始使用教程（小白 3 分钟上手）](#从零开始使用教程小白-3-分钟上手)
+  - [准备工作](#准备工作)
+  - [第一步：下载文件](#第一步下载文件)
+  - [第二步：部署打印机端静音固件配置](#第二步部署打印机端静音固件配置)
+  - [第三步：确认静音配置已生效（验收清单）](#第三步确认静音配置已生效验收清单)
+  - [第四步：导入 Snapmaker Orca 静音预设（强烈推荐）](#第四步导入-snapmaker-orca-静音预设强烈推荐)
+  - [第五步：切片时的正确选择方式](#第五步切片时的正确选择方式)
+  - [第六步：温度观察与 55% 备选版切换](#第六步温度观察与-55-备选版切换)
+  - [第七步：随时一键还原 / 停用](#第七步随时一键还原--停用)
+- [常见问题 FAQ](#常见问题-faq)
+- [静音原理深度解析（为什么它真的安静？）](#静音原理深度解析为什么它真的安静)
+- [全项实测数据总表](#全项实测数据总表)
+- [已知限制](#已知限制)
+
+---
+
 ## 目录结构（两大核心目录）
 
 ```text
@@ -13,15 +32,153 @@
 │   ├── 90_quiet.cfg              # 推荐：静音档 v7（SoC <70°C 电源风扇 50%，≥73°C 恢复原厂规则）
 │   ├── 90_quiet_alt55.cfg        # 备选：v7-55（主控 ≥73°C 时改为 55% 而非 60%）
 │   ├── deploy_quiet.py           # 局域网一键部署脚本（自动校验、重启固件、失败自动回滚）
-│   └── disable_quiet.py          # 局域网一键停用并恢复原厂
+│   ├── disable_quiet.py          # 局域网一键停用并恢复原厂
+│   └── README.md                 # 打印机端部署与回退速查说明
 ├── snapmaker-orca-config/        # Snapmaker Orca 静音预设（仅含静音配置与全 8 档层高）
 │   ├── machine/                  # Snapmaker U1 Quiet (0.4 nozzle)
 │   ├── filament/                 # Generic PLA Quiet @U1
 │   ├── process/                  # 覆盖 0.08 ~ 0.28 mm 全 8 档层高 Quiet 工艺预设
-│   └── install_orca_presets.py   # 一键安装预设脚本（支持 Win / macOS / Linux）
+│   ├── install_orca_presets.py   # 一键安装预设脚本（支持 Win / macOS / Linux）
+│   └── README.md                 # Orca 预设安装与使用速查说明
 ├── NOISE-TESTS.md                # 完整单项声学测试数据与频谱分析记录
 └── LICENSE                       # MIT License
 ```
+
+---
+
+## 从零开始使用教程（小白 3 分钟上手）
+
+### 准备工作
+
+开始前请先确认以下 3 件事：
+1. **已刷入扩展固件**：本配置依赖 [paxx12 扩展固件](https://github.com/paxx12/SnapmakerU1-Extended-Firmware)（基于 `1.6.0-paxx12-22` 实机验证），支持 `extended/klipper/*.cfg` 自动加载与 Fluidd 网页后台。如果还是纯官方固件，需先按 paxx12 仓库说明刷入扩展固件。
+2. **能打开 Fluidd 后台**：在打印机屏幕「设置 → 网络」查看打印机局域网 IP（例如 `192.168.1.100`），电脑浏览器打开 `http://<你的打印机IP>` 能正常进入 Fluidd 界面。
+3. **打印机处于空闲状态**：⚠️ **请务必在未打印、未暂停时操作**，部署后需要重启 Klipper 固件（打印中重启会直接中断任务）。
+
+---
+
+### 第一步：下载文件
+
+- **小白方式（无需 Git）**：点击本页面右上角绿色按钮 **`<> Code`** → **`Download ZIP`**，下载后解压到电脑任意位置。
+- **命令行方式**：
+  ```bash
+  git clone https://github.com/kostop/snapmaker-u1-quiet-config.git
+  ```
+
+---
+
+### 第二步：部署打印机端静音固件配置
+
+下面两种方法**任选其一**即可（**99% 的用户直接用方法 A 最简单**）：
+
+#### 方法 A：在 Fluidd 网页端手动上传（无需 Python，推荐）
+1. 浏览器打开你的打印机 Fluidd 后台（`http://<你的打印机IP>`）。
+2. 点击左侧导航栏的 **「配置 (Configuration)」**。
+3. 在文件列表中依次点进 **`extended`** → **`klipper`** 目录。
+4. 点击右上角 **上传文件** 按钮，选择解压文件夹里的 **[`quiet-firmware/90_quiet.cfg`](quiet-firmware/90_quiet.cfg)** 上传进去。
+5. **排查冲突提速配置**：检查 `extended/klipper/` 目录下是否有此前开启的提速文件（如 `10_max_speed.cfg`），如果有，右键将其重命名为 `10_max_speed.cfg.disabled`（防止提速配置和静音配置互相冲突）。
+6. 点击 Fluidd 右上角电源图标 → 选择 **「重启固件 (FIRMWARE_RESTART)」**（或在控制台输入 `FIRMWARE_RESTART` 回车），等待约 10–15 秒打印机重新就绪即可。
+
+#### 方法 B：使用 Python 脚本一键部署（自动校验 + 失败自动回滚）
+在解压目录中打开终端（PowerShell / Terminal），将 `<你的打印机IP>` 换成实际 IP 运行：
+```bash
+python quiet-firmware/deploy_quiet.py --host <你的打印机IP>
+```
+脚本会自动检查打印机是否空闲 → 备份原有 `90_quiet.cfg` → 上传并字节校验 → 执行 `FIRMWARE_RESTART` → 打印实际生效的参数变化；如果 Klipper 启动报错会自动回滚。
+
+---
+
+### 第三步：确认静音配置已生效（验收清单）
+
+重启完成后，用以下 3 点即可 100% 确认配置已正常加载：
+1. **看温度面板**：Fluidd 首页「温度 (Thermals)」卡片里会多出一个 **`soc`** 传感器（主控芯片实时温度）。
+2. **看运动上限**：在 Fluidd 运动限值或配置检查中，`max_velocity` 为 **`250`**、`max_accel` 为 **`5000`**、`max_z_accel` 为 **`300`**。
+3. **听电源风扇**：手动把任意一个喷头预热到 `50°C`（此时 `soc < 70°C`），电源风扇会以 **50%** 转速平稳运转，原厂那种周期性的「嗡～嗡～」拍频声直接消失；测试完把喷头目标设回 `0°C` 即可。
+
+---
+
+### 第四步：导入 Snapmaker Orca 静音预设（强烈推荐）
+
+> **说明**：即使不装 Orca 预设，打印机端的 XY 限速 250、XY 加速度 5000、Z 加速度 300、换头降速和电源风扇 50% 依然会**强制生效**。
+> 但**强烈建议导入本套 Orca 预设**，可以获得三大额外收益：
+> 1. **空移加速度 2500**（实测再把打印中最响的短空移急停尖峰削掉 **3.5–4.5 dB**）；
+> 2. **PLA 静音风扇预设**（模型/辅助风扇各降 ~4 dB，悬垂/桥接仍自动 100% 不掉画质）；
+> 3. **切片预估时间与实际完全对齐**。
+
+⚠️ **导入前请务必先完全关闭 Snapmaker Orca**（防止软件关闭时用内存缓存覆盖刚导入的预设）。
+
+#### 方法 A：一键安装脚本（推荐，支持 Windows / macOS / Linux）
+```bash
+python snapmaker-orca-config/install_orca_presets.py
+```
+
+#### 方法 B：手动复制文件（无需 Python）
+1. 打开 Snapmaker Orca 用户预设目录：
+   - **Windows**：按 `Win + R`，输入 `%APPDATA%\Snapmaker_Orca\user\default` 回车。
+   - **macOS**：Finder 按 `Cmd + Shift + G`，前往 `~/Library/Application Support/Snapmaker_Orca/user/default`。
+   - **Linux**：打开 `~/.config/Snapmaker_Orca/user/default`。
+2. 把本仓库 `snapmaker-orca-config/` 里面的 **`machine`**、**`filament`**、**`process`** 三个文件夹整体复制进去（系统提示合并文件夹时选择合并）。
+3. 重新启动 Snapmaker Orca。
+
+---
+
+### 第五步：切片时的正确选择方式
+
+重启 Snapmaker Orca 后，在左侧参数栏按如下选择即可开始静音打印：
+
+1. **打印机**：下拉选择 **`Snapmaker U1 Quiet (0.4 nozzle)`**。
+2. **工艺（层高）**：按模型精度需求，选择对应的 **`Quiet @Snapmaker U1`** 工艺（已覆盖官方 0.4 喷嘴全 8 档层高）：
+   - `0.08mm Quiet @Snapmaker U1`
+   - `0.10mm Color Mixing Quiet @Snapmaker U1`
+   - `0.12mm Quiet @Snapmaker U1`
+   - `0.16mm Quiet @Snapmaker U1`
+   - `0.20mm High Quality Quiet @Snapmaker U1`
+   - `0.20mm Quiet @Snapmaker U1`
+   - `0.24mm Quiet @Snapmaker U1`
+   - `0.28mm Quiet @Snapmaker U1`
+   > 💡 **小贴士**：如果在你已有的 `.3mf` 工程（里面手动改过支撑、墙数等）上切换工艺，弹窗询问「是否转移修改」时选 **「转移」**，即可保留原来的支撑等设置。
+3. **耗材**：
+   - 打 **PLA** 时选择 **`Generic PLA Quiet @U1`**（模型风扇最低 50%，短层/悬垂/桥接自动升回 100%；辅助风扇 70%→50%）。
+   - 打 **PETG / ABS / TPU** 等其他耗材时继续用你原有的耗材预设即可，打印机端的限速、限加速度与电源风扇静音规则照常自动生效。
+
+---
+
+### 第六步：温度观察与 55% 备选版切换
+
+- **日常安全范围**：实测 ~53 分钟满盘打印中，即便电源风扇全程 50%，X/Y 驱动 TMC2240 最高温度 **96–98°C**、主控 `soc` 最高 **73–75°C**、腔体 **42–45°C**（TMC2240 数据手册过热预警为 `120°C`，保护停机为 `165°C`）。
+- **动态保护逻辑**：`90_quiet.cfg` 在 `soc < 70°C` 时保持 50%；当长时间打印 `soc` 升至 **`≥73°C`** 时会自动恢复原厂规则（60%，多头超 260°C 时仍 100%），降回 `70°C` 以下再切回 50%。
+- **切换到 55% 备选版（可选）**：如果你在长时间打印 `soc` 升到 73°C 后，觉得原厂 60% 仍然有点「嗡嗡」声，可以在打印机空闲时改用 [`quiet-firmware/90_quiet_alt55.cfg`](quiet-firmware/90_quiet_alt55.cfg)（把热态的 60% 改为 55%，错开 275 Hz 拍频，100% 高温保护不变）：
+  - **Fluidd 手动替换**：删除/重命名旧 `90_quiet.cfg`，上传 `90_quiet_alt55.cfg` 并改名为 `90_quiet.cfg`，执行 `FIRMWARE_RESTART`。
+  - **脚本一键替换**：
+    ```bash
+    python quiet-firmware/deploy_quiet.py --host <你的打印机IP> --cfg quiet-firmware/90_quiet_alt55.cfg
+    ```
+
+---
+
+### 第七步：随时一键还原 / 停用
+
+随时想切回原厂高速模式？只需 10 秒，**零残留**：
+- **Fluidd 手动还原**：把 `extended/klipper/90_quiet.cfg` 重命名为 `90_quiet.cfg.disabled`，执行 `FIRMWARE_RESTART` 即可恢复原厂运动和风扇参数（如需恢复此前的 `10_max_speed.cfg`，把它的 `.disabled` 后缀去掉即可）。
+- **脚本一键还原**：
+  ```bash
+  python quiet-firmware/disable_quiet.py --host <你的打印机IP>
+  ```
+- **Orca 还原**：原厂预设完全未被改动，切片时直接切回 `Snapmaker U1 (0.4 nozzle)` 或在预设列表里删掉带 `Quiet` 的预设即可。
+
+---
+
+## 常见问题 FAQ
+
+- **Q1：部署后执行 `FIRMWARE_RESTART` 如果报错怎么办？**
+  - 用 `deploy_quiet.py` 部署时，如果 Klipper 无法回到 `ready`，脚本会**自动回滚**到部署前的状态。
+  - 如果是 Fluidd 手动上传报错，直接把 `extended/klipper/90_quiet.cfg` 改名为 `90_quiet.cfg.disabled` 再点 `FIRMWARE_RESTART` 即可恢复。请检查你的固件是否为 paxx12 扩展固件 `1.6.0-paxx12-22`（需支持 `[heater_fan]` 的 `external_temp_guard` 扩展字段）。
+- **Q2：只装了打印机端 `90_quiet.cfg`，没装 Orca 预设能用吗？**
+  - **能用**。打印机端的限速 250、加速度钳制 5000、Z 加速度 300、换头降速、电源风扇 50% 动态温控都会生效；只是缺少「空移加速度 2500」和「PLA 静音风扇」，且 Orca 切片软件显示的预估时间会偏短（因为切片仍按 500/10000 估算）。
+- **Q3：这套静音配置会影响打印质量、层纹或支撑吗？**
+  - **不会降低画质**。所有 Z-hop 抬升、回抽、支撑、首层、悬垂/桥接 100% 散热策略全部保持原厂默认；并且因为降低了空移和内墙加减速冲击，很多模型反而会轻微减少振纹（ringing）。
+- **Q4：能不能自己往 `90_quiet.cfg` 里加上 TMC2240 的 `stealthchop_threshold: 999999`？**
+  - **强烈不建议！** 详见下方实测数据：U1 在 24 V 下开启 StealthChop 在 ≥70 mm/s 反而比原厂 SpreadCycle 更吵，高速归零回中甚至会出现巨响与丢步风险。
 
 ---
 
@@ -91,45 +248,6 @@ Snapmaker U1 的 XY 轴采用 **TMC2240** 步进驱动（24 V 供电、64 细分
 | **综合整盘实测（13 键帽）** | 原厂约 47 分钟 | **静音档约 53 分钟（近距实测 ~46 dB-A）** | 主观夜间可接受，无尖啸与嗡嗡声 | **总耗时仅约 +12%**，打印质量零妥协 |
 
 > 完整原始测试条件、分段频谱数据与盲测记录见 [NOISE-TESTS.md](NOISE-TESTS.md)。
-
----
-
-## 快速安装（3 分钟完成）
-
-> **前置要求**：Snapmaker U1 已刷入 [paxx12 扩展固件](https://github.com/paxx12/SnapmakerU1-Extended-Firmware)（本配置基于 `1.6.0-paxx12-22` 实机验证），且**请在打印机空闲时操作**。
-
-### 1. 部署打印机端静音固件配置（`quiet-firmware/`）
-
-- **方式 A（Fluidd 网页手动上传，最简单）**：
-  1. 浏览器打开打印机 Fluidd 后台（`http://<你的打印机IP>`）。
-  2. 进入左侧 **「配置 (Configuration)」** → `extended/klipper/` 目录。
-  3. 上传 [`quiet-firmware/90_quiet.cfg`](quiet-firmware/90_quiet.cfg)。
-  4. 如之前启用过提速配置（如 `10_max_speed.cfg`），将其重命名为 `10_max_speed.cfg.disabled`。
-  5. 在控制台执行 `FIRMWARE_RESTART` 即刻生效。
-- **方式 B（一键脚本部署，自动校验 + 失败自动回滚）**：
-  ```bash
-  python quiet-firmware/deploy_quiet.py --host <你的打印机IP>
-  ```
-  *(如果变热切回 60% 风扇仍觉得吵，可试热态 55% 备选版：`--cfg quiet-firmware/90_quiet_alt55.cfg`)*
-
-### 2. 导入 Snapmaker Orca 静音预设（`snapmaker-orca-config/`）
-
-先关闭 Snapmaker Orca，运行一键安装脚本：
-```bash
-python snapmaker-orca-config/install_orca_presets.py
-```
-或手动将 `snapmaker-orca-config/` 下的 `machine/`、`filament/`、`process/` 复制到：
-- Windows：`%APPDATA%\Snapmaker_Orca\user\default\`
-- macOS：`~/Library/Application Support/Snapmaker_Orca/user/default/`
-
-重启 Snapmaker Orca 后选择：
-- 机器：`Snapmaker U1 Quiet (0.4 nozzle)`
-- 工艺：对应层高的 `Quiet @Snapmaker U1`（支持 `0.08` / `0.10 混色` / `0.12` / `0.16` / `0.20 高质量` / `0.20` / `0.24` / `0.28` 全 8 档）
-- 耗材：`Generic PLA Quiet @U1`（打 PETG 等其他材料时，打印机端限速/加速度/电源风扇静音规则依然自动生效）
-
-### 一键还原
-- **Fluidd**：将 `extended/klipper/90_quiet.cfg` 改为 `90_quiet.cfg.disabled`，执行 `FIRMWARE_RESTART`。
-- **脚本**：`python quiet-firmware/disable_quiet.py --host <你的打印机IP>`
 
 ---
 
