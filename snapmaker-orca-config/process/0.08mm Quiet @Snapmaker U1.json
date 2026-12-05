@@ -1,0 +1,17 @@
+{
+    "from": "User",
+    "inherits": "0.08mm Standard @Snapmaker U1 (0.4 nozzle)",
+    "is_custom_defined": "0",
+    "name": "0.08mm Quiet @Snapmaker U1",
+    "print_settings_id": "0.08mm Quiet @Snapmaker U1",
+    "version": "2.2.56.2",
+    "compatible_printers": [
+        "Snapmaker U1 Quiet (0.4 nozzle)"
+    ],
+    "travel_acceleration": [
+        "2500"
+    ],
+    "travel_speed": [
+        "250"
+    ]
+}

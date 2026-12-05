@@ -1,0 +1,40 @@
+{
+    "from": "User",
+    "inherits": "Snapmaker U1 (0.4 nozzle)",
+    "is_custom_defined": "0",
+    "name": "Snapmaker U1 Quiet (0.4 nozzle)",
+    "printer_settings_id": "Snapmaker U1 Quiet (0.4 nozzle)",
+    "version": "2.2.56.2",
+    "machine_max_speed_x": [
+        "250",
+        "200"
+    ],
+    "machine_max_speed_y": [
+        "250",
+        "200"
+    ],
+    "machine_max_speed_z": [
+        "12",
+        "12"
+    ],
+    "machine_max_acceleration_x": [
+        "5000",
+        "5000"
+    ],
+    "machine_max_acceleration_y": [
+        "5000",
+        "5000"
+    ],
+    "machine_max_acceleration_extruding": [
+        "5000",
+        "5000"
+    ],
+    "machine_max_acceleration_travel": [
+        "5000",
+        "5000"
+    ],
+    "machine_max_acceleration_z": [
+        "300",
+        "200"
+    ]
+}

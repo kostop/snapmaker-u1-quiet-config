@@ -1,0 +1,16 @@
+{
+    "from": "User",
+    "inherits": "Generic PLA",
+    "is_custom_defined": "0",
+    "name": "Generic PLA Quiet @U1",
+    "filament_settings_id": [
+        "Generic PLA Quiet @U1"
+    ],
+    "version": "2.2.56.2",
+    "fan_min_speed": [
+        "50"
+    ],
+    "additional_cooling_fan_speed": [
+        "50"
+    ]
+}
